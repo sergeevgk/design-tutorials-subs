@@ -53,6 +53,23 @@ def test_parse_json_object_fenced() -> None:
     assert parse_json_object(raw) == {0: "Hello", 2: "World"}
 
 
+def test_parse_json_object_ndjson_with_broken_line() -> None:
+    raw = (
+        '{"61": "I plan to use this texture"}\n'
+        '{"62": "Missing closing brace"\n'
+        '{"63": "First, we need the correct blend mode"}'
+    )
+    assert parse_json_object(raw) == {
+        61: "I plan to use this texture",
+        62: "Missing closing brace",
+        63: "First, we need the correct blend mode",
+    }
+
+
+def test_parse_json_object_bracket_fallback() -> None:
+    assert parse_json_object("[320] That's all.") == {320: "That's all."}
+
+
 def test_optional_glossary_only_injects_matched_terms() -> None:
     prompt = build_system_prompt(
         domain_prompt="Unreal Engine 5",

@@ -13,6 +13,11 @@ dependencies = [
 asr = [
     "faster-whisper>=1.1",
 ]
+asr-cuda = [
+    "faster-whisper>=1.1",
+    "nvidia-cublas-cu12",
+    "nvidia-cudnn-cu12",
+]
 
 [project.scripts]
 subgen = "subgen.cli:main"
@@ -31,6 +36,11 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/subgen"]
 
+[tool.uv]
+required-environments = [
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+]
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"
@@ -44,6 +54,10 @@ python_version = "3.12"
 strict = true
 mypy_path = "src"
 packages = ["subgen"]
+
+[[tool.mypy.overrides]]
+module = ["faster_whisper", "faster_whisper.*", "numpy"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

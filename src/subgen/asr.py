@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import sys
+import wave
 from pathlib import Path
 from typing import Protocol
 
@@ -32,6 +35,40 @@ class MockASRProvider:
         ]
 
 
+def _load_wav_float32(audio_path: Path) -> object:
+    """Load mono 16 kHz pcm_s16le WAV via stdlib wave, bypassing PyAV decode_audio."""
+    import numpy as np
+
+    with wave.open(str(audio_path), "rb") as wf:
+        if wf.getnchannels() != 1 or wf.getsampwidth() != 2 or wf.getframerate() != 16000:
+            raise ValueError(
+                f"Expected mono 16 kHz pcm_s16le WAV, got "
+                f"{wf.getnchannels()}ch {wf.getsampwidth() * 8}-bit {wf.getframerate()}Hz"
+            )
+        raw = wf.readframes(wf.getnframes())
+    return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+
+
+def _register_nvidia_dll_dirs() -> None:
+    """Expose pip-installed NVIDIA CUDA DLL folders (e.g. nvidia-cublas-cu12) on Windows."""
+    if sys.platform != "win32":
+        return
+    added: list[str] = []
+    for entry in sys.path:
+        nvidia_root = Path(entry) / "nvidia"
+        if not nvidia_root.is_dir():
+            continue
+        for bin_dir in nvidia_root.glob("*/bin"):
+            if bin_dir.is_dir():
+                bin_str = str(bin_dir)
+                if hasattr(os, "add_dll_directory"):
+                    os.add_dll_directory(bin_str)
+                added.append(bin_str)
+    if added:
+        current_path = os.environ.get("PATH", "")
+        os.environ["PATH"] = os.pathsep.join([*added, current_path])
+
+
 class FasterWhisperProvider:
     """Baseline faster-whisper adapter with optional Silero VAD filtering."""
 
@@ -52,8 +89,9 @@ class FasterWhisperProvider:
     def _load_model(self) -> object:
         if self._model is not None:
             return self._model
+        _register_nvidia_dll_dirs()
         try:
-            from faster_whisper import WhisperModel  # type: ignore[import-not-found]
+            from faster_whisper import WhisperModel
         except ImportError as exc:
             raise RuntimeError(
                 "faster-whisper is not installed. Install it with: uv sync --extra asr"
@@ -67,8 +105,9 @@ class FasterWhisperProvider:
 
     def transcribe(self, audio_path: Path, *, language: str | None = None) -> list[Segment]:
         model = self._load_model()
+        audio = _load_wav_float32(audio_path)
         raw_segments, _info = model.transcribe(  # type: ignore[attr-defined]
-            str(audio_path),
+            audio,
             language=language,
             vad_filter=self._vad_filter,
         )

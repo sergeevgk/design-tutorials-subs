@@ -11,6 +11,8 @@ from subgen.llm import LLMClient
 from subgen.models import Segment, TranslatedSegment, UsageStats
 
 _FENCED_JSON_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
+_KV_LINE_RE = re.compile(r'"(\d+)"\s*:\s*"((?:[^"\\]|\\.)*)"')
+_BRACKET_LINE_RE = re.compile(r"^\[(\d+)\]\s+(.+)$")
 
 BASE_SYSTEM_PROMPT = (
     "You are an expert technical subtitle translator. "
@@ -73,8 +75,40 @@ def build_user_prompt(
     return "\n".join(sections)
 
 
+def _parse_ndjson_or_kv_lines(text: str) -> dict[int, str]:
+    """Fallback parser for small local LLMs emitting one JSON object per line."""
+    result: dict[int, str] = {}
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        try:
+            obj = json.loads(stripped)
+            if isinstance(obj, dict):
+                for key, val in obj.items():
+                    if isinstance(val, str):
+                        result[int(key)] = val.strip()
+                continue
+        except (ValueError, json.JSONDecodeError):
+            pass
+        match = _KV_LINE_RE.search(stripped)
+        if match:
+            seg_id = int(match.group(1))
+            try:
+                decoded = json.loads(f'"{match.group(2)}"')
+                if isinstance(decoded, str):
+                    result[seg_id] = decoded.strip()
+            except json.JSONDecodeError:
+                result[seg_id] = match.group(2).strip()
+            continue
+        bracket = _BRACKET_LINE_RE.match(stripped)
+        if bracket:
+            result[int(bracket.group(1))] = bracket.group(2).strip()
+    return result
+
+
 def parse_json_object(raw: str) -> dict[int, str]:
-    """Parse strict JSON or fenced ```json``` object into {segment_id: english_text}."""
+    """Parse strict JSON, fenced ```json```, or NDJSON lines into {segment_id: english_text}."""
     text = raw.strip()
     candidate = text
     match = _FENCED_JSON_RE.search(text)
@@ -86,16 +120,23 @@ def parse_json_object(raw: str) -> dict[int, str]:
         if start != -1 and end > start:
             candidate = candidate[start : end + 1]
 
-    parsed = json.loads(candidate)
-    if not isinstance(parsed, dict):
-        raise ValueError("Expected JSON object mapping segment IDs to English strings")
-    result: dict[int, str] = {}
-    for key, val in parsed.items():
-        seg_id = int(key)
-        if not isinstance(val, str):
-            raise ValueError(f"Translation for ID {seg_id} must be a string")
-        result[seg_id] = val.strip()
-    return result
+    try:
+        parsed = json.loads(candidate)
+        if isinstance(parsed, dict):
+            result: dict[int, str] = {}
+            for key, val in parsed.items():
+                seg_id = int(key)
+                if not isinstance(val, str):
+                    raise ValueError(f"Translation for ID {seg_id} must be a string")
+                result[seg_id] = val.strip()
+            return result
+    except (ValueError, json.JSONDecodeError):
+        pass
+
+    fallback = _parse_ndjson_or_kv_lines(text)
+    if fallback:
+        return fallback
+    raise ValueError("Expected JSON object mapping segment IDs to English strings")
 
 
 def translate_chunk(

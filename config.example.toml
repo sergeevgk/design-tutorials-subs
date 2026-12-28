@@ -1,0 +1,47 @@
+# Copy to config.toml and adjust as needed.
+
+[defaults]
+work_dir = ".work"
+# Optional explicit path if ffmpeg is not on PATH:
+# ffmpeg_path = "C:\\Program Files\\ffmpeg\\bin\\ffmpeg.exe"
+max_line_length = 42
+max_lines = 2
+context_before = 3
+context_after = 2
+chunk_size = 20
+
+[profiles.dev-mock]
+asr_backend = "mock"
+llm_backend = "mock"
+language = "zh"
+
+[profiles.local-5090]
+asr_backend = "faster-whisper"
+asr_model = "large-v3"
+asr_device = "cuda"
+asr_compute_type = "float16"
+vad_filter = true
+llm_backend = "openai-compat"
+llm_base_url = "http://127.0.0.1:1234/v1"
+llm_model = "local-model"
+llm_api_key_env = "SUBGEN_LOCAL_API_KEY"
+llm_temperature = 0.2
+llm_timeout_seconds = 120
+llm_max_retries = 3
+# Optional domain tweaks (disabled by default for unbiased A/B testing):
+# domain_prompt = "Unreal Engine 5 technical tutorial."
+# glossary_path = "domains/unreal/glossary.toml"
+
+[profiles.cloud-api]
+asr_backend = "faster-whisper"
+asr_model = "large-v3-turbo"
+asr_device = "cuda"
+asr_compute_type = "float16"
+vad_filter = true
+llm_backend = "openai-compat"
+llm_base_url = "https://api.openai.com/v1"
+llm_model = "gpt-4o-mini"
+llm_api_key_env = "OPENAI_API_KEY"
+llm_temperature = 0.2
+llm_timeout_seconds = 120
+llm_max_retries = 3

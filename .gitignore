@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Local config & secrets
+config.toml
+.env
+
+# Pipeline artifacts & media
+.work/
+*.en.srt
+*.mp4
+*.mkv
+*.mov
+*.webm
+*.wav
+*.flac

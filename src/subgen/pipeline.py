@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 from pathlib import Path
 
@@ -103,6 +104,9 @@ def process_video(
         asr = build_asr_provider(profile)
         segments = asr.transcribe(audio_path, language=profile.language)
         _save_segments(asr_path, segments)
+        # Release ASR model VRAM before Stage 3 calls a local LLM server.
+        del asr
+        gc.collect()
 
     # Stage 3: Translation (CJK -> EN)
     llm = build_llm_client(profile)
